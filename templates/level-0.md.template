@@ -1,0 +1,26 @@
+# Global Instructions
+
+## Project Map (Level 0)
+
+When asked about a project — read its CLAUDE.md first (Level 1), don't grep blindly.
+
+### Projects
+| Project | Local path (READ THIS FIRST) | Remote path |
+|---------|------------------------------|-------------|
+| **Project A** (short description) | `~/projects/project-a/` | server-1:/root/project-a/ |
+| **Project B** (short description) | `~/projects/project-b/` | server-2:/var/www/project-b/ |
+| **Project C** (short description) | `~/projects/project-c/` | — (local only) |
+
+### Servers
+| Name | IP | SSH key | Role |
+|------|-----|---------|------|
+| server-1 | x.x.x.x | ~/.ssh/key1 | Project A production |
+| server-2 | y.y.y.y | ~/.ssh/key2 | Project B, database |
+
+### Hierarchical Navigation
+1. **This file** = project list (Level 0, always loaded)
+2. **Project CLAUDE.md** = architecture + key files (Level 1, read when entering project)
+3. **graphify-out/GRAPH_REPORT.md** = code structure graph (Level 1.5, if graphify was run)
+4. **Source files** = only when needed (Level 2)
+
+**Rule:** go Level 0 → 1 → 2. Don't read source files without first reading project CLAUDE.md.

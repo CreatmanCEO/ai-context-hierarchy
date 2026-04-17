@@ -1,0 +1,51 @@
+# Project Name — CLAUDE.md
+
+> Last updated: YYYY-MM-DD
+
+## Status: LIVE / IN DEVELOPMENT / PAUSED
+**What:** One-sentence description
+**URL/Bot:** link or @handle
+**GitHub:** repo URL
+
+## Tech Stack
+| Layer | Technology |
+|-------|-----------|
+| Language | Python 3.12 |
+| Framework | aiogram 3.x |
+| Database | SQLite via aiosqlite |
+| AI | LiteLLM (Gemini + Groq) |
+
+## Architecture
+```
+project-root/
+├── main.py           — entry point, description
+├── handlers/         — request handlers
+├── services/         — business logic
+├── models/           — data models
+├── config.py         — settings
+└── tests/            — N tests
+```
+
+## Key Files
+- `main.py` (~N lines) — what it does
+- `services/core.py` — what it does
+- `config.py` — settings, environment vars
+
+## Deployment
+- **VPS:** server-name (x.x.x.x)
+- **Path:** /path/on/server/
+- **Service:** project.service (systemd)
+- **Logs:** `journalctl -u project -f`
+- **Restart:** `systemctl restart project`
+
+## Recent Changes
+- YYYY-MM-DD: What changed
+- YYYY-MM-DD: What changed
+
+## graphify
+
+This project has a graphify knowledge graph at graphify-out/.
+
+Rules:
+- Before answering architecture or codebase questions, read graphify-out/GRAPH_REPORT.md
+- After modifying code files, run `graphify update .` to keep the graph current
