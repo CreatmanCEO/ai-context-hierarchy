@@ -1,0 +1,86 @@
+name: Validate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: LICENSE file exists
+        run: test -s LICENSE || (echo "LICENSE missing or empty" && exit 1)
+
+      - name: CHANGELOG.md exists
+        run: test -s CHANGELOG.md || (echo "CHANGELOG.md missing" && exit 1)
+
+      - name: Every platforms/*.md referenced from README actually exists
+        run: |
+          set -e
+          fail=0
+          for ref in $(grep -hoE 'platforms/[a-z0-9-]+\.md' README.md README.ru.md | sort -u); do
+            if [ ! -f "$ref" ]; then
+              echo "::error file=README.md::README references missing $ref"
+              fail=1
+            fi
+          done
+          exit $fail
+
+      - name: Every examples/*.md referenced from README actually exists
+        run: |
+          set -e
+          fail=0
+          for ref in $(grep -hoE 'examples/[a-z0-9-]+\.md' README.md README.ru.md | sort -u); do
+            if [ ! -f "$ref" ]; then
+              echo "::error file=README.md::README references missing $ref"
+              fail=1
+            fi
+          done
+          exit $fail
+
+      - name: Internal Markdown links resolve
+        run: |
+          set -e
+          fail=0
+          for src in README.md README.ru.md CHANGELOG.md CONTRIBUTING.md CLAUDE.md; do
+            [ -f "$src" ] || continue
+            base="$(dirname "$src")"
+            for tgt in $(grep -hoE '\]\([^)]+\)' "$src" | sed 's/](\(.*\))/\1/' | sed 's/#.*$//'); do
+              case "$tgt" in
+                http*|mailto:*|"") continue ;;
+              esac
+              # absolute paths from repo root vs relative
+              if [ "$base" = "." ]; then
+                resolved="$tgt"
+              else
+                resolved="$base/$tgt"
+              fi
+              # try both as-is and prefix with repo root
+              if [ ! -e "$resolved" ] && [ ! -e "$tgt" ]; then
+                echo "::error file=$src::broken internal link → $tgt"
+                fail=1
+              fi
+            done
+          done
+          exit $fail
+
+      - name: Templates have expected sections
+        run: |
+          set -e
+          fail=0
+          # Level 0 template should describe Project Map
+          if ! grep -qE 'Project Map|Projects' templates/level-0.md.template; then
+            echo "::error file=templates/level-0.md.template::missing 'Project Map' / 'Projects' section"; fail=1
+          fi
+          # Level 1 template should describe Architecture
+          if ! grep -qE 'Architecture|Status' templates/level-1.md.template; then
+            echo "::error file=templates/level-1.md.template::missing 'Architecture' / 'Status' section"; fail=1
+          fi
+          exit $fail
+
+      - name: parse-sessions.py is a valid Python file
+        run: python -m py_compile scripts/parse-sessions.py scripts/parse-desktop-export.py

@@ -1,325 +1,228 @@
 # ai-context-hierarchy
 
-**A hierarchical context system for AI coding agents.**
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Validate](https://github.com/CreatmanCEO/ai-context-hierarchy/actions/workflows/validate.yml/badge.svg)](https://github.com/CreatmanCEO/ai-context-hierarchy/actions/workflows/validate.yml)
+[![Featured in Graphify v5.0 roadmap](https://img.shields.io/badge/Graphify-v5.0%20roadmap-9d6cff)](https://github.com/safishamsi/graphify/issues/425)
+[![Featured on Habr](https://img.shields.io/badge/Habr-article-77a2b6)](https://habr.com/ru/articles/1024878/)
+[![Featured on dev.to](https://img.shields.io/badge/dev.to-article-0a0a0a)](https://dev.to/creatman/the-context-problem-nobody-talks-about-why-ai-coding-agents-waste-80-of-tokens-on-files-they-mp1)
+[![Works with](https://img.shields.io/badge/Works%20with-Claude%20Code%20%C2%B7%20Cursor%20%C2%B7%20Codex%20%C2%B7%20Gemini%20CLI%20%C2%B7%20Claude%20Desktop-cc785c)](#platform-support)
 
-Your AI coding agent re-reads your entire codebase every session. It greps blindly, SSHs into servers to check configs, and asks you "which project?" for the 50th time. You spend half your context window just getting the agent oriented.
+🇬🇧 English · [🇷🇺 Русский](README.ru.md)
 
-This repo is a fix. Three levels of context, loaded automatically:
+**A three-level context hierarchy for AI coding agents. Stop re-explaining your codebase every session. Featured in the [Graphify v5.0 roadmap](https://github.com/safishamsi/graphify/issues/425) by the Graphify maintainer.**
+
+> Companion articles: [Habr (RU)](https://habr.com/ru/articles/1024878/) · [dev.to (EN)](https://dev.to/creatman/the-context-problem-nobody-talks-about-why-ai-coding-agents-waste-80-of-tokens-on-files-they-mp1)
+
+![Three-level context hierarchy diagram](docs/diagram.svg)
+
+---
+
+## The problem
+
+AI coding agents (Claude Code, Cursor, Codex, Gemini CLI, Copilot) start every session blind. You ask about a project. The agent greps your entire disk looking for it. Reads ten files to understand the architecture. Misses context. SSHs into your VPS to read configs. Burns half your context window on reconnaissance before doing any actual work. Next session — repeat from step one.
+
+If you have multiple projects, multiple servers, or code that lives on remote VPS, the cost compounds.
+
+## The solution
+
+Three levels of context, loaded top-down, mirroring how humans navigate a workspace:
 
 ```
-Level 0: Project Map     — agent knows ALL your projects (always loaded, ~2KB)
-Level 1: Project Detail  — architecture + key files (loaded when you mention a project)
-Level 2: Source Files     — actual code (only when needed)
+Level 0:  Global project map     — ~2 KB, always loaded     (lists ALL projects)
+Level 1:  Per-project context    — ~3–5 KB, on demand        (architecture of ONE)
+Level 1.5: Graphify graph         — ~10 KB, optional          (code structure)
+Level 2:  Source files           — only when needed
 ```
 
-The agent navigates top-down instead of searching bottom-up.
+The agent navigates **down** from the project map to a specific file, instead of grepping **up** from the disk root. Same agent, same model — different time-to-answer.
 
-## The Problem
+> **External validation.** [Graphify v5.0 roadmap (issue #425)](https://github.com/safishamsi/graphify/issues/425) — Sash Hamsi (Graphify author) confirmed all four enhancement suggestions in this proposal are on the v5.0 roadmap, with conversation ingestion mapping directly to the parsing scripts in this repo.
 
-AI coding agents (Claude Code, Cursor, Codex, Gemini CLI) start every session blind:
+## Test results
 
-1. You ask about a project
-2. Agent greps your entire disk looking for it
-3. Reads 10-20 files to understand the architecture
-4. You correct it because it missed context
-5. Next session — repeat from step 1
+Three baseline-vs-hierarchy comparisons, run on Claude Code (Opus 4.6) over the same workspace.
 
-If you have multiple projects, multiple servers, or code that lives on remote VPS — it gets worse. The agent SSHs into servers, reads configs, and burns through your context window before doing any actual work.
+### T1 — "What is the architecture of Project A?"
 
-## The Solution
-
-A three-level hierarchy that mirrors how humans navigate codebases:
-
-### Level 0: Global Project Map (~2KB, always loaded)
-
-A single file listing every project with its location, tech stack, and relationships:
-
-```markdown
-## Project Map
-
-| Project | Local path | VPS path |
-|---------|-----------|----------|
-| **Project A** (Telegram bot) | `~/projects/project-a/` | prod:/root/project-a/ |
-| **Project B** (web app) | `~/projects/project-b/` | prod:/var/www/app/ |
-| **Project C** (mobile) | `~/projects/project-c/` | — |
-```
-
-The agent reads this once and knows where everything lives. No grepping.
-
-### Level 1: Per-Project CLAUDE.md (~3-5KB, on demand)
-
-Each project has its own context file with architecture, key files, deployment info:
-
-```markdown
-# Project A — CLAUDE.md
-
-## Status: LIVE
-Bot: @my_bot | VPS: server-1 | Code: /root/project-a/
-
-## Architecture
-- bot.py — main handlers (~2450 lines)
-- database.py — SQLite via aiosqlite
-- payments.py — Telegram Stars + webhooks
-
-## Commands
-systemctl status my-bot
-journalctl -u my-bot -f
-```
-
-Agent reads one file instead of exploring the entire project.
-
-### Level 2: Source Files (only when needed)
-
-The agent only reads actual source code after consulting Levels 0 and 1. By then it knows exactly which file to read and why.
-
-### Level 1.5: Graphify Knowledge Graph (optional)
-
-Run [Graphify](https://github.com/safishamsi/graphify) on a project to get an auto-generated code structure graph. The agent reads `GRAPH_REPORT.md` (~10KB) and navigates by structure instead of grepping:
-
-```bash
-pip install graphifyy
-cd ~/projects/project-a
-/graphify .
-graphify claude install  # installs PreToolUse hook
-```
-
-## Test Results
-
-We tested with three query types across baseline (no context) vs hierarchy-equipped sessions:
-
-### T1: "What is the architecture of Project A?"
-
-| | Baseline | With Hierarchy |
+| | Baseline | With hierarchy |
 |---|---|---|
-| Behavior | Greps filesystem, reads 4+ files | Reads 1 file (CLAUDE.md) |
+| Behaviour | Greps filesystem, reads 4+ files | Reads 1 file (`CLAUDE.md`) |
 | Tool calls | 12 | 1 |
 | Quality | Correct but slow | Correct, immediate |
 
-### T2: "Which projects use LiteLLM?"
+### T2 — "Which projects use LiteLLM?"
 
-| | Baseline | With Hierarchy |
+| | Baseline | With hierarchy |
 |---|---|---|
-| Behavior | Scans entire disk, broke on permission prompt | Targeted grep in known project paths |
+| Behaviour | Scans entire disk, broke on permission prompt | Targeted grep in known project paths |
 | Projects found | 2 of 3 (missed one) | 3 of 3 |
 | Tool calls | 44 (before breaking) | 2 |
 
-### T3: "Where is Project B deployed? Service name? Logs?"
+### T3 — "Where is Project B deployed? Service name? Logs?"
 
-| | Baseline | With Hierarchy |
+| | Baseline | With hierarchy |
 |---|---|---|
-| Behavior | Reads files, SSHs into server | Answers from memory |
+| Behaviour | Reads files, SSHs into server | Answers from memory |
 | Tool calls | 9+ | 0 |
 | SSH required | Yes | No |
 
-### T5: Claude Desktop (via Graphify MCP)
+### T4 — Claude Desktop via Graphify MCP
 
-Asked about a different project in Claude Desktop with Graphify MCP connected:
+Asked about a different project in Claude Desktop with Graphify exposed as an MCP server:
 
-- Desktop **automatically called `query_graph` twice** without being told to
-- Retrieved deployment status, tech stack, last work session, test results
-- Zero file reads, zero SSH — all from the knowledge graph
+- Desktop **automatically called `query_graph` twice** without being told to.
+- Retrieved deployment status, tech stack, last work session, test results.
+- Zero file reads, zero SSH.
 
-### Key Finding
+### Key finding
 
-The value isn't "10x token savings" — it's **the agent stops being blind**:
-- Knows project locations without searching
-- Reads 1 file instead of 10
-- Doesn't SSH into servers for info it already has
-- Finds cross-project patterns (shared libraries, infrastructure)
-- Actually gets **more accurate** answers (T2: found all projects vs missed one)
+The value isn't *"10× token savings."* It's that **the agent stops being blind:**
 
-## Setup Guide
+- Knows project locations without searching.
+- Reads 1 file instead of 10.
+- Doesn't SSH into servers for info it already has.
+- Finds cross-project patterns (shared libraries, infrastructure).
+- Becomes **more accurate**, not just faster — T2 missed a project under baseline.
 
-### Step 1: Create Level 0 — Global Project Map
+## Quick Start (10 minutes)
 
-Add to your agent's global instruction file:
+### 1. Create Level 0 — global project map
+
+Add the project map to your agent's global instruction file:
 
 | Agent | File |
-|-------|------|
+|---|---|
 | Claude Code | `~/.claude/CLAUDE.md` |
-| Cursor | `.cursorrules` |
-| Codex | `AGENTS.md` |
-| Gemini CLI | `GEMINI.md` |
+| Cursor | "Rules for AI" in Settings (or `.cursorrules` per-project) |
+| Codex | `~/AGENTS.md` |
+| Gemini CLI | `~/GEMINI.md` |
 | Copilot | `.github/copilot-instructions.md` |
+| Aider | `CONVENTIONS.md` |
+| Windsurf | `.windsurfrules` |
+| Claude Desktop | Project "Instructions" field |
 
-Template (`templates/level-0.md.template`):
+Use [`templates/level-0.md.template`](templates/level-0.md.template) as a starting point.
 
-```markdown
-## Project Map (Level 0)
+### 2. Create Level 1 — per-project context
 
-When asked about a project — read its CLAUDE.md first (Level 1), don't grep blindly.
+In each project root, create a `CLAUDE.md` (or platform equivalent) with status, stack, key files, deployment, recent changes. Use [`templates/level-1.md.template`](templates/level-1.md.template).
 
-### Projects
-| Project | Local path (READ THIS FIRST) | Remote path |
-|---------|------------------------------|-------------|
-| **Project A** (description) | `~/projects/a/` | server-1:/root/a/ |
-| **Project B** (description) | `~/projects/b/` | server-2:/var/www/b/ |
+This repository **demonstrates the pattern on itself** — see [CLAUDE.md](CLAUDE.md) for a working Level 1 file.
 
-### Servers
-| Name | IP | Role |
-|------|-----|------|
-| server-1 | x.x.x.x | Project A, monitoring |
-| server-2 | y.y.y.y | Project B, database |
-
-### Navigation Rule
-1. This file = project list (Level 0, always loaded)
-2. Project CLAUDE.md = architecture (Level 1, read when entering project)
-3. Source files = only when needed (Level 2)
-
-**Rule:** go Level 0 → 1 → 2. Don't read source files without first reading project CLAUDE.md.
-```
-
-### Step 2: Create Level 1 — Per-Project Context
-
-In each project root, create a `CLAUDE.md` (or equivalent) with:
-- Current status (live/dev/paused)
-- Tech stack
-- Key files and what they do
-- Deployment info (VPS, service name, commands)
-- Recent changes
-
-Template (`templates/level-1.md.template`):
-
-```markdown
-# Project Name — CLAUDE.md
-
-## Status: LIVE/DEV/PAUSED
-Description. URL/bot handle. VPS and path.
-
-## Architecture
-- file.py — what it does
-- other.py — what it does
-
-## Deployment
-- VPS: server-name (x.x.x.x)
-- Service: project-name.service
-- Logs: journalctl -u project-name -f
-
-## Recent Changes
-- 2026-04-15: Added feature X
-- 2026-04-10: Fixed bug Y
-```
-
-### Step 3 (Optional): Add Graphify for Code Navigation
+### 3. (Optional) Add Graphify for Level 1.5
 
 ```bash
 pip install graphifyy
 cd ~/projects/your-project
+graphify .                     # creates graphify-out/GRAPH_REPORT.md
+graphify claude install        # installs PreToolUse hook
 ```
 
-In your AI coding agent:
-```
-/graphify .
-```
+For other agents: `graphify cursor install`, `graphify codex install`, `graphify gemini install`.
 
-This creates `graphify-out/GRAPH_REPORT.md` — a structural map of your code. The agent reads it before grepping.
+### 4. (Optional) Conversation indexing
 
-Install always-on hook (Claude Code):
-```bash
-graphify claude install
-```
-
-For other agents:
-```bash
-graphify cursor install
-graphify codex install
-graphify gemini install
-```
-
-### Step 4 (Optional): Graphify MCP for Claude Desktop
-
-Add to `claude_desktop_config.json`:
-
-```json
-{
-  "mcpServers": {
-    "graphify": {
-      "command": "python",
-      "args": ["-m", "graphify.serve", "/path/to/graphify-out/graph.json"]
-    }
-  }
-}
-```
-
-Desktop gets `query_graph`, `get_neighbors`, `shortest_path` tools — navigates the knowledge graph without touching files.
-
-### Step 5 (Optional): VPS Code Sync
-
-If your production code lives on remote servers, create a sync command:
-
-```markdown
-# /vps-sync (Claude Code command)
-
-| Server | Remote path | Local mirror |
-|--------|------------|-------------|
-| server-1 | /root/project-a/ | ~/projects/a-vps/ |
-| server-2 | /var/www/b/ | ~/projects/b-vps/ |
-
-For each: ssh + tar + scp + extract to local. Replace if newer.
-```
-
-This keeps your local mirror in sync with production.
-
-### Step 6 (Optional): Conversation Indexing
-
-Index your Claude Code sessions as searchable documents:
+Index your Claude Code or Claude Desktop sessions as searchable markdown:
 
 ```bash
-python scripts/parse-sessions.py
+python scripts/parse-sessions.py            # Claude Code JSONL → markdown with YAML frontmatter
+python scripts/parse-desktop-export.py      # Claude Desktop export JSON → markdown
 ```
 
-This parses JSONL session files into markdown with YAML frontmatter (date, project, topics, files touched). The agent can find what you discussed last week about a specific project.
+The frontmatter format (`date`, `project`, `topics`, `files_touched`) maps directly to Graphify graph nodes — see [issue #425](https://github.com/safishamsi/graphify/issues/425) for the integration plan.
 
-## File Structure
+### 5. (Optional) VPS sync
 
-```
-ai-context-hierarchy/
-├── README.md                     # This file
-├── templates/
-│   ├── level-0.md.template       # Global project map template
-│   ├── level-1.md.template       # Per-project context template
-│   └── desktop-prompt.md         # Claude Desktop system prompt template
-├── scripts/
-│   ├── parse-sessions.py         # Claude Code conversation indexer
-│   ├── parse-desktop-export.py   # Claude Desktop chat parser
-│   └── vps-sync.md               # VPS sync command template
-├── platforms/
-│   ├── claude-code.md            # Setup for Claude Code
-│   ├── cursor.md                 # Setup for Cursor
-│   ├── codex.md                  # Setup for Codex
-│   └── gemini-cli.md             # Setup for Gemini CLI
-└── examples/
-    └── multi-project-setup.md    # Real-world example (anonymized)
-```
+If your production code lives on remote servers, see [`scripts/vps-sync.md`](scripts/vps-sync.md) for the slash-command template that pulls remote code to a local mirror so Graphify can index it.
 
-## How It Works With Graphify
+## Platform support
 
-[Graphify](https://github.com/safishamsi/graphify) is a knowledge graph tool that turns your codebase into a navigable graph. This project adds a **hierarchical layer on top**:
+Per-platform setup guides — open the file matching your stack:
+
+| Platform | Level 0 file | Level 1 file | Hook | MCP | Setup guide |
+|---|---|---|---|---|---|
+| Claude Code | `~/.claude/CLAUDE.md` | project `CLAUDE.md` | `PreToolUse` | yes | [platforms/claude-code.md](platforms/claude-code.md) |
+| Claude Desktop | Project Instructions | — | — | yes (`graphify.serve`) | [platforms/claude-desktop.md](platforms/claude-desktop.md) |
+| Cursor | "Rules for AI" | `.cursorrules` | `alwaysApply` rule | yes | [platforms/cursor.md](platforms/cursor.md) |
+| Codex | `~/AGENTS.md` | project `AGENTS.md` | `.codex/hooks.json` | yes | [platforms/codex.md](platforms/codex.md) |
+| Gemini CLI | `~/GEMINI.md` | project `GEMINI.md` | `BeforeTool` hook | — | [platforms/gemini-cli.md](platforms/gemini-cli.md) |
+| Aider | `CONVENTIONS.md` | `CONVENTIONS.md` | — | — | (PRs welcome) |
+| Windsurf | `.windsurfrules` | `.windsurfrules` | — | — | (PRs welcome) |
+
+## How it works with Graphify
+
+[Graphify](https://github.com/safishamsi/graphify) is a knowledge graph tool that converts a codebase into a navigable graph. This project adds a **hierarchical layer on top:**
 
 ```
 Without hierarchy:  Agent → grep everything → read 20 files → maybe find answer
-With hierarchy:     Agent → Level 0 (2KB) → Level 1 (5KB) → targeted read (1 file)
+With hierarchy:     Agent → Level 0 (2 KB) → Level 1 (5 KB) → targeted file read (1)
 With Graphify:      Agent → Level 0 → Level 1 → GRAPH_REPORT → exact node
 ```
 
-Graphify handles code-level navigation. This project handles project-level navigation. Together they create a complete context hierarchy from "which project?" down to "which function?".
+Graphify owns code-level navigation. This repo owns project-level navigation. Together they form a complete context hierarchy from "which project?" down to "which function?".
 
-## Platform Support
+## Real-world example
 
-| Platform | Level 0 file | Level 1 file | Graphify hook | MCP server |
-|----------|-------------|-------------|---------------|------------|
-| Claude Code | `~/.claude/CLAUDE.md` | project `CLAUDE.md` | PreToolUse | Yes |
-| Claude Desktop | Project instructions | — | — | Yes (graphify.serve) |
-| Cursor | `.cursorrules` | `.cursorrules` | `alwaysApply` rule | Yes |
-| Codex | `AGENTS.md` | `AGENTS.md` | `.codex/hooks.json` | Yes |
-| Gemini CLI | `GEMINI.md` | `GEMINI.md` | `BeforeTool` hook | — |
-| Aider | `CONVENTIONS.md` | `CONVENTIONS.md` | — | — |
-| Windsurf | `.windsurfrules` | `.windsurfrules` | — | — |
+[`examples/multi-project-setup.md`](examples/multi-project-setup.md) — anonymised Level 0 file from a 15-project, 4-VPS production workspace.
+
+## File structure
+
+```
+ai-context-hierarchy/
+├── README.md                     # this file
+├── README.ru.md                  # Russian translation
+├── CLAUDE.md                     # Level 1 for this repo (eats its own dog food)
+├── LICENSE                       # MIT
+├── CHANGELOG.md                  # versioned releases
+├── docs/
+│   └── diagram.svg               # the hero diagram
+├── templates/
+│   ├── level-0.md.template       # global project map
+│   ├── level-1.md.template       # per-project context
+│   └── desktop-prompt.md         # Claude Desktop system prompt
+├── scripts/
+│   ├── parse-sessions.py         # Claude Code JSONL → markdown
+│   ├── parse-desktop-export.py   # Claude Desktop export → markdown
+│   └── vps-sync.md               # /vps-sync slash-command template
+├── platforms/
+│   ├── claude-code.md
+│   ├── claude-desktop.md
+│   ├── cursor.md
+│   ├── codex.md
+│   └── gemini-cli.md
+├── examples/
+│   └── multi-project-setup.md    # anonymised real-world Level 0
+├── article/
+│   └── draft.md                  # source of the published articles
+└── .github/workflows/validate.yml # CI: link checker, template validation
+```
+
+## Limitations
+
+- The pattern is **a convention**, not enforcement. Agents *prefer* hierarchy when given but can still grep blindly if a prompt invites it. Pair with a hook (`graphify claude install`) for harder enforcement.
+- Level 0 has a token budget. Beyond ~3 KB it starts displacing actual conversation context. Keep one row per project, two lines max.
+- `parse-sessions.py` is read-only on `~/.claude/projects/` and writes to `~/conversations/claude-code/` by default. Adjust paths in the script if your layout differs.
+- Conversation indexing is *not* automatic — it is a script you run. Hooking it to Claude Code's `Stop` event is straightforward (see [Claude Code Anti-Regression Setup](https://github.com/CreatmanCEO/claude-code-antiregression-setup) for hook patterns) but intentionally left out of this repo to keep it agent-neutral.
+- The pattern does not solve **prompt injection** or **context contamination** from low-quality earlier turns. It is about navigation, not safety.
+
+## Related
+
+- [Graphify](https://github.com/safishamsi/graphify) — the knowledge graph tool that anchors Level 1.5. v5.0 roadmap includes native multi-project mode and conversation ingestion (per [issue #425](https://github.com/safishamsi/graphify/issues/425)).
+- [Claude Code Anti-Regression Setup](https://github.com/CreatmanCEO/claude-code-antiregression-setup) — sister repo from the same author. Hierarchy gives the agent the *right* context; anti-regression configs prevent the agent from corrupting it.
+- [awesome-claude-code](https://github.com/hesreallyhim/awesome-claude-code) — curated skills, hooks, agents.
 
 ## Contributing
 
-This is a pattern, not a framework. If you've adapted it for a platform not listed above, PRs welcome.
+This is a pattern, not a framework. PRs welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for priorities (sister setup files for Aider / Windsurf / new platforms, additional language-specific Level 1 templates, alternative conversation parsers).
+
+## Author
+
+**Nick Podolyak** — Python developer and digital architect at [CREATMAN](https://creatman.site)
+
+- GitHub: [@CreatmanCEO](https://github.com/CreatmanCEO)
+- Habr: [creatman](https://habr.com/ru/users/creatman/)
+- dev.to: [@creatman](https://dev.to/creatman)
 
 ## License
 
-MIT
+[MIT](LICENSE) · Nick Podolyak
